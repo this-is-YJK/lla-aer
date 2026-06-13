@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Range, Azimuth, Elevation (AER) Visualizer</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 { margin-top: 0; color: #ffca28; text-align: center; }
+        
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            width: 100%;
+            max-width: 1300px;
+        }
+        
+        .left-column {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            flex: 1;
+            min-width: 350px;
+        }
+
+        .panel {
+            background: #1e1e1e;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            border: 1px solid #333;
+        }
+        .panel h3 {
+            margin-top: 0;
+            border-bottom: 2px solid #ffca28;
+            padding-bottom: 10px;
+            color: #ffca28;
+            font-size: 1.2em;
+        }
+        
+        /* Tutorial Styles */
+        .tutorial-box {
+            background: #1a2634;
+            border-left: 4px solid #61dafb;
+        }
+        .tutorial-box h3 { border-bottom-color: #61dafb; color: #61dafb; }
+        .tutorial-box p { margin: 8px 0; font-size: 0.95em; line-height: 1.4; }
+        .tutorial-box ul { margin: 0; padding-left: 20px; font-size: 0.95em; }
+
+        .form-group { margin-bottom: 15px; }
+        
+        label {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+            color: #bbb;
+        }
+        
+        /* Sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #61dafb;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        .observer-slider::-webkit-slider-thumb { background: #ff5555 !important; }
+        .target-slider::-webkit-slider-thumb { background: #ffca28 !important; }
+        
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #444;
+            border-radius: 2px;
+        }
+        input[type=range]:focus { outline: none; }
+        
+        /* Number Inputs */
+        input[type=number] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #444;
+            background: #2a2a2a;
+            color: #fff;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-family: monospace;
+            font-size: 1em;
+        }
+        input[type=number]:focus { border-color: #ffca28; outline: none; }
+        
+        #canvas-container {
+            flex: 2;
+            min-width: 400px;
+            background: #050505;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #333;
+            min-height: 700px;
+            position: relative;
+        }
+
+        .legend {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 6px;
+            font-size: 0.85em;
+            pointer-events: none;
+            border: 1px solid #444;
+        }
+        .legend span { display: block; margin-bottom: 6px; }
+
+        .val-badge {
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            color: #fff;
+        }
+
+        footer {
+            margin-top: 40px;
+            padding: 20px;
+            width: 100%;
+            text-align: center;
+            color: #888;
+            border-top: 1px solid #333;
+            font-size: 0.9em;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Targeting Radar (LLA to AER Visualizer)</h2>
+
+    <div class="container">
+        <div class="left-column">
+            
+            <div class="panel tutorial-box">
+                <h3>📡 Local Tangent Plane (ENU)</h3>
+                <p>When tracking a target (like a plane or satellite), we don't use Earth's center. We draw a flat plane directly beneath the <strong>Observer</strong>. This is the <strong>ENU</strong> (East-North-Up) coordinate system.</p>
+                <ul>
+                    <li><strong>Range:</strong> The direct 3D line-of-sight distance (meters).</li>
+                    <li><strong>Azimuth:</strong> Compass heading (0° is North, 90° is East).</li>
+                    <li><strong>Elevation:</strong> Angle above or below the observer's horizon.</li>
+                </ul>
+            </div>
+
+            <div class="panel">
+                <h3 style="color: #ff5555; border-bottom-color: #ff5555;">📍 Observer (Point 1)</h3>
+                <div class="form-group">
+                    <label for="lat1"><span>Latitude</span> <span class="val-badge" id="lat1-val">34.050°</span></label>
+                    <input type="range" class="observer-slider" id="lat1" min="-90" max="90" step="0.001" value="34.050">
+                </div>
+                <div class="form-group">
+                    <label for="lon1"><span>Longitude</span> <span class="val-badge" id="lon1-val">-118.240°</span></label>
+                    <input type="range" class="observer-slider" id="lon1" min="-180" max="180" step="0.001" value="-118.240">
+                </div>
+                <div class="form-group">
+                    <label for="alt1"><span>Altitude (Meters)</span> <span class="val-badge" id="alt1-val">100m</span></label>
+                    <input type="range" class="observer-slider" id="alt1" min="-500" max="50000" step="10" value="100">
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3 style="color: #ffca28; border-bottom-color: #ffca28;">🎯 Target (Point 2)</h3>
+                <div class="form-group">
+                    <label for="lat2"><span>Latitude</span> <span class="val-badge" id="lat2-val">34.075°</span></label>
+                    <input type="range" class="target-slider" id="lat2" min="-90" max="90" step="0.001" value="34.075">
+                </div>
+                <div class="form-group">
+                    <label for="lon2"><span>Longitude</span> <span class="val-badge" id="lon2-val">-118.210°</span></label>
+                    <input type="range" class="target-slider" id="lon2" min="-180" max="180" step="0.001" value="-118.210">
+                </div>
+                <div class="form-group">
+                    <label for="alt2"><span>Altitude (Meters)</span> <span class="val-badge" id="alt2-val">2500m</span></label>
+                    <input type="range" class="target-slider" id="alt2" min="-500" max="50000" step="10" value="2500">
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3 style="color: #55ff55; border-bottom-color: #55ff55;">📐 Local Coordinates (AER)</h3>
+                <p style="font-size: 0.85em; color: #888; margin-top: -5px;">Measured relative to Observer</p>
+                <div class="form-group">
+                    <label for="range">Range (Distance in meters)</label>
+                    <input type="number" id="range" step="any">
+                </div>
+                <div class="form-group">
+                    <label for="azimuth">Azimuth (Heading 0°-360°)</label>
+                    <input type="number" id="azimuth" step="any">
+                </div>
+                <div class="form-group">
+                    <label for="elevation">Elevation (Angle -90° to 90°)</label>
+                    <input type="number" id="elevation" step="any">
+                </div>
+            </div>
+
+        </div>
+
+        <div id="canvas-container">
+            <div class="legend">
+                <span style="color: #ff5555;">■ Observer (Origin / 0,0,0)</span>
+                <span style="color: #ffca28;">■ Target</span>
+                <span style="color: #888;">--- White Line: Line of Sight (Range)</span>
+                <span style="color: #55ff55;">--- Green Line: Ground Track</span>
+                <span style="color: #5555ff;">■ +Z Axis is North</span>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        with 🍫, from YJK
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- 1. WGS84 Constants & Math ---
+        const a = 6378137.0; 
+        const e2 = 0.00669437999014; 
+        const b = Math.sqrt(a * a * (1 - e2)); 
+        const ep2 = (a * a - b * b) / (b * b); 
+
+        const deg2rad = Math.PI / 180.0;
+        const rad2deg = 180.0 / Math.PI;
+
+        function llaToEcef(lat, lon, alt) {
+            const phi = lat * deg2rad;
+            const lam = lon * deg2rad;
+            const sinPhi = Math.sin(phi);
+            const cosPhi = Math.cos(phi);
+            const N = a / Math.sqrt(1 - e2 * sinPhi * sinPhi);
+
+            return {
+                x: (N + alt) * cosPhi * Math.cos(lam),
+                y: (N + alt) * cosPhi * Math.sin(lam),
+                z: (N * (1 - e2) + alt) * sinPhi
+            };
+        }
+
+        function ecefToLla(x, y, z) {
+            const p = Math.sqrt(x * x + y * y);
+            if (p === 0) return { lat: (z > 0 ? 90 : -90), lon: 0, alt: Math.abs(z) - b };
+            
+            const th = Math.atan2(a * z, b * p);
+            const sinTh = Math.sin(th);
+            const cosTh = Math.cos(th);
+            const lonRad = Math.atan2(y, x);
+            const latRad = Math.atan2(
+                z + ep2 * b * Math.pow(sinTh, 3),
+                p - e2 * a * Math.pow(cosTh, 3)
+            );
+            const sinLat = Math.sin(latRad);
+            const N = a / Math.sqrt(1 - e2 * sinLat * sinLat);
+            
+            return {
+                lat: latRad * rad2deg,
+                lon: lonRad * rad2deg,
+                alt: p / Math.cos(latRad) - N
+            };
+        }
+
+        function ecefToEnu(x, y, z, lat0, lon0, alt0) {
+            const ecef0 = llaToEcef(lat0, lon0, alt0);
+            const dx = x - ecef0.x;
+            const dy = y - ecef0.y;
+            const dz = z - ecef0.z;
+
+            const phi = lat0 * deg2rad;
+            const lam = lon0 * deg2rad;
+            const sinPhi = Math.sin(phi);
+            const cosPhi = Math.cos(phi);
+            const sinLam = Math.sin(lam);
+            const cosLam = Math.cos(lam);
+
+            return {
+                e: -sinLam * dx + cosLam * dy,
+                n: -sinPhi * cosLam * dx - sinPhi * sinLam * dy + cosPhi * dz,
+                u: cosPhi * cosLam * dx + cosPhi * sinLam * dy + sinPhi * dz
+            };
+        }
+
+        function enuToEcef(e, n, u, lat0, lon0, alt0) {
+            const ecef0 = llaToEcef(lat0, lon0, alt0);
+            const phi = lat0 * deg2rad;
+            const lam = lon0 * deg2rad;
+            const sinPhi = Math.sin(phi);
+            const cosPhi = Math.cos(phi);
+            const sinLam = Math.sin(lam);
+            const cosLam = Math.cos(lam);
+
+            const dx = -sinLam * e - sinPhi * cosLam * n + cosPhi * cosLam * u;
+            const dy = cosLam * e - sinPhi * sinLam * n + cosPhi * sinLam * u;
+            const dz = cosPhi * n + sinPhi * u;
+
+            return {
+                x: ecef0.x + dx,
+                y: ecef0.y + dy,
+                z: ecef0.z + dz
+            };
+        }
+
+        function enuToAer(e, n, u) {
+            const r = Math.hypot(e, n, u);
+            const groundDist = Math.hypot(e, n);
+            const el = Math.atan2(u, groundDist) * rad2deg;
+            let az = Math.atan2(e, n) * rad2deg;
+            if (az < 0) az += 360; // Normalize 0-360
+            return { r, az, el };
+        }
+
+        function aerToEnu(r, az, el) {
+            const azRad = az * deg2rad;
+            const elRad = el * deg2rad;
+            const groundDist = r * Math.cos(elRad);
+            return {
+                e: groundDist * Math.sin(azRad),
+                n: groundDist * Math.cos(azRad),
+                u: r * Math.sin(elRad)
+            };
+        }
+
+        // --- 2. DOM Elements ---
+        const ui = {
+            obs: {
+                lat: document.getElementById('lat1'),
+                lon: document.getElementById('lon1'),
+                alt: document.getElementById('alt1'),
+                latVal: document.getElementById('lat1-val'),
+                lonVal: document.getElementById('lon1-val'),
+                altVal: document.getElementById('alt1-val')
+            },
+            tgt: {
+                lat: document.getElementById('lat2'),
+                lon: document.getElementById('lon2'),
+                alt: document.getElementById('alt2'),
+                latVal: document.getElementById('lat2-val'),
+                lonVal: document.getElementById('lon2-val'),
+                altVal: document.getElementById('alt2-val')
+            },
+            aer: {
+                r: document.getElementById('range'),
+                az: document.getElementById('azimuth'),
+                el: document.getElementById('elevation')
+            }
+        };
+
+        let isUpdating = false;
+
+        // --- 3. Three.js Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        // Map ENU to Three.js: East(X) -> X, North(Y) -> -Z, Up(Z) -> Y
+        // Grid on Ground Plane (East/North)
+        const gridHelper = new THREE.GridHelper(10000, 20, 0x555555, 0x222222);
+        scene.add(gridHelper);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 1, 100000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // Visual Markers
+        const obsMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), new THREE.MeshBasicMaterial({ color: 0xff5555 }));
+        scene.add(obsMesh); // Always at origin (0,0,0)
+
+        const tgtMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffca28 }));
+        scene.add(tgtMesh);
+
+        // Lines
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+        const groundLineMat = new THREE.LineBasicMaterial({ color: 0x55ff55, transparent: true, opacity: 0.5 });
+        
+        let sightLine, groundLine;
+
+        function update3D(e, n, u) {
+            // Three.js Coordinate mapping: X = East, Y = Up, Z = South (-North)
+            tgtMesh.position.set(e, u, -n);
+
+            // Dynamically scale objects based on distance so they don't disappear
+            const dist = Math.hypot(e, n, u);
+            const scale = Math.max(1, dist * 0.02);
+            obsMesh.scale.set(scale, scale, scale);
+            tgtMesh.scale.set(scale, scale, scale);
+
+            // Draw Line of Sight
+            if (sightLine) scene.remove(sightLine);
+            const points = [new THREE.Vector3(0,0,0), new THREE.Vector3(e, u, -n)];
+            const geo = new THREE.BufferGeometry().setFromPoints(points);
+            sightLine = new THREE.Line(geo, lineMat);
+            scene.add(sightLine);
+
+            // Draw Ground Track
+            if (groundLine) scene.remove(groundLine);
+            const groundPts = [new THREE.Vector3(0,0,0), new THREE.Vector3(e, 0, -n), new THREE.Vector3(e, u, -n)];
+            const geoGround = new THREE.BufferGeometry().setFromPoints(groundPts);
+            groundLine = new THREE.Line(geoGround, groundLineMat);
+            scene.add(groundLine);
+
+            // Auto-adjust grid size based on range
+            gridHelper.scale.set(dist * 0.5, dist * 0.5, dist * 0.5);
+            
+            // Auto position camera if we jump too far
+            if (dist > 0 && !isUpdating) {
+                camera.position.set(e * 1.5, Math.max(u, dist * 0.5), -n * 1.5 + dist);
+                controls.target.set(e/2, u/2, -n/2);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // --- 4. Logic & Binding ---
+
+        function updateFromLLA(updateCamera = true) {
+            if (isUpdating) return;
+
+            const lat1 = parseFloat(ui.obs.lat.value);
+            const lon1 = parseFloat(ui.obs.lon.value);
+            const alt1 = parseFloat(ui.obs.alt.value);
+
+            const lat2 = parseFloat(ui.tgt.lat.value);
+            const lon2 = parseFloat(ui.tgt.lon.value);
+            const alt2 = parseFloat(ui.tgt.alt.value);
+
+            // Update badges
+            ui.obs.latVal.innerText = lat1.toFixed(3) + '°';
+            ui.obs.lonVal.innerText = lon1.toFixed(3) + '°';
+            ui.obs.altVal.innerText = alt1 + 'm';
+            ui.tgt.latVal.innerText = lat2.toFixed(3) + '°';
+            ui.tgt.lonVal.innerText = lon2.toFixed(3) + '°';
+            ui.tgt.altVal.innerText = alt2 + 'm';
+
+            isUpdating = true;
+
+            const ecef2 = llaToEcef(lat2, lon2, alt2);
+            const enu = ecefToEnu(ecef2.x, ecef2.y, ecef2.z, lat1, lon1, alt1);
+            const aer = enuToAer(enu.e, enu.n, enu.u);
+
+            ui.aer.r.value = aer.r.toFixed(2);
+            ui.aer.az.value = aer.az.toFixed(2);
+            ui.aer.el.value = aer.el.toFixed(2);
+
+            if (updateCamera) isUpdating = false; // allow camera update
+            update3D(enu.e, enu.n, enu.u);
+            isUpdating = false;
+        }
+
+        function updateFromAER() {
+            if (isUpdating) return;
+
+            const lat1 = parseFloat(ui.obs.lat.value);
+            const lon1 = parseFloat(ui.obs.lon.value);
+            const alt1 = parseFloat(ui.obs.alt.value);
+
+            const r = parseFloat(ui.aer.r.value) || 0;
+            const az = parseFloat(ui.aer.az.value) || 0;
+            const el = parseFloat(ui.aer.el.value) || 0;
+
+            isUpdating = true;
+
+            const enu = aerToEnu(r, az, el);
+            const ecef2 = enuToEcef(enu.e, enu.n, enu.u, lat1, lon1, alt1);
+            const lla2 = ecefToLla(ecef2.x, ecef2.y, ecef2.z);
+
+            ui.tgt.lat.value = lla2.lat;
+            ui.tgt.lon.value = lla2.lon;
+            ui.tgt.alt.value = lla2.alt;
+
+            ui.tgt.latVal.innerText = lla2.lat.toFixed(3) + '°';
+            ui.tgt.lonVal.innerText = lla2.lon.toFixed(3) + '°';
+            ui.tgt.altVal.innerText = Math.round(lla2.alt) + 'm';
+
+            update3D(enu.e, enu.n, enu.u);
+            isUpdating = false;
+        }
+
+        // Attach listeners
+        ['lat', 'lon', 'alt'].forEach(key => {
+            ui.obs[key].addEventListener('input', () => updateFromLLA(false));
+            ui.tgt[key].addEventListener('input', () => updateFromLLA(false));
+        });
+
+        ui.aer.r.addEventListener('input', updateFromAER);
+        ui.aer.az.addEventListener('input', updateFromAER);
+        ui.aer.el.addEventListener('input', updateFromAER);
+
+        // Init
+        updateFromLLA();
+
+    </script>
+</body>
+</html>
